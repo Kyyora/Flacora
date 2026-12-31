@@ -518,6 +518,9 @@ fn files(s: &mut App, ui: &mut Ui<'_>) {
     }
 }
 
+/// Room the logo and the app's name need in the top bar.
+const BRAND: f32 = 92.0;
+
 fn top_bar(s: &mut App, ui: &mut Ui<'_>) {
     let p = pal();
     let mac = cfg!(target_os = "macos");
@@ -540,7 +543,8 @@ fn top_bar(s: &mut App, ui: &mut Ui<'_>) {
         }
         // The name stands over the sidebar, Back and Next over the page.
         let brand = theme::ISLAND_GAP * 2.0 + theme::SIDEBAR - pl - 8.0 - if layout.left.is_empty() { 0.0 } else { left_width(layout.left.len()) };
-        ui.row().w(brand).gap(8).items_center().children(|ui| {
+        // Zoomed out, macOS's buttons take so much of the sidebar's width that the name needs more.
+        ui.row().w(brand.max(BRAND)).gap(8).items_center().children(|ui| {
             if !kit::logo(ui, s.logo.as_ref(), 20.0) {
                 kit::icon(ui, icons::DISC, 18.0, p.accent);
             }
