@@ -1,0 +1,55 @@
+name: Mac check
+on:
+  push:
+    branches: [mac-check]
+permissions:
+  contents: read
+env:
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_INCREMENTAL: '0'
+jobs:
+  tests:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: rustup toolchain install 1.100.1 --profile minimal --component clippy
+      - run: cargo test --locked --workspace
+      - name: Clippy
+        if: always()
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+  window:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      - run: cargo build --locked
+      - name: Open the app at several zooms
+        run: |
+          mkdir -p shots
+          system_profiler SPDisplaysDataType | grep -i resolution || true
+          size() { osascript -e 'tell application "System Events" to tell process "flacora" to get {position, size} of window 1' 2>&1 || true; }
+          for zoom in 50 75 100 150; do
+            export FLACORA_HOME="$RUNNER_TEMP/home-$zoom"; mkdir -p "$FLACORA_HOME"
+            echo "{\"zoom\":$zoom}" > "$FLACORA_HOME/settings.json"
+            if [ $zoom = 150 ]; then echo '{"width":1540,"height":904}' > "$FLACORA_HOME/window.json"; fi
+            target/debug/flacora > "shots/$zoom.log" 2>&1 & pid=$!
+            sleep 10
+            kill -0 $pid || { echo "app died at $zoom"; cat "shots/$zoom.log"; exit 1; }
+            screencapture -x "shots/zoom-$zoom.png"
+            echo "$zoom%: $(size)"
+            if [ $zoom = 100 ]; then
+              for n in 1 2; do
+                osascript -e 'tell application "System Events" to set frontmost of process "flacora" to true' -e 'tell application "System Events" to keystroke "=" using command down' || true
+                sleep 3; echo "after Cmd+= $n: $(size)"; screencapture -x "shots/keys-$n.png"
+              done
+              cat "$FLACORA_HOME/settings.json" | grep zoom || true
+            fi
+            kill $pid; wait $pid || true
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: shots, path: shots }
