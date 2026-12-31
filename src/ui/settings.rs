@@ -4,6 +4,7 @@
 use super::icons::{self, Lucide};
 use super::kit::{self, As, Tone, Variant, pal};
 use super::theme::{self, Palette};
+use super::zoom;
 use crate::finishing;
 use crate::app::{App, ConfirmAction, HelperAction, RESOLVER_KEY, SettingsSection};
 use crate::compat::{FileDialogOptions, TextEdit, Tx};
@@ -53,6 +54,7 @@ enum Intent {
     Finishing(finishing::Preferences),
     Preset(ThemePreset),
     Theme(Theme),
+    Zoom(zoom::Change),
     Preferred(&'static str, Option<String>),
     RefreshTools,
     BrowseFfmpeg,
@@ -76,11 +78,11 @@ pub fn page(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx) {
     let mut intents = Vec::new();
     build(s, ui, &mut intents);
     for intent in intents {
-        apply(s, tx, intent);
+        apply(s, ui, tx, intent);
     }
 }
 
-fn apply(s: &mut App, tx: &mut Tx, intent: Intent) {
+fn apply(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx, intent: Intent) {
     match intent {
         Intent::Section(section) => s.settings_section = section,
         Intent::AskResetDownloads => s.confirm_action = Some(ConfirmAction::ResetDownloadSettings),
@@ -118,6 +120,7 @@ fn apply(s: &mut App, tx: &mut Tx, intent: Intent) {
         }
         Intent::Preset(preset) => s.set_theme_preset(preset),
         Intent::Theme(theme) => s.set_theme(theme),
+        Intent::Zoom(change) => zoom::change(s, ui, change),
         Intent::Preferred(key, id) => s.set_preferred(key, id),
         Intent::RefreshTools => {
             s.refresh_tools();
@@ -476,7 +479,7 @@ fn lyrics_row(s: &App, ui: &mut Ui<'_>, out: &mut Vec<Intent>) {
 fn appearance(s: &App, ui: &mut Ui<'_>, out: &mut Vec<Intent>) {
     let p = pal();
     let defaults = store::Settings::default();
-    let changed = s.settings.theme != defaults.theme || s.settings.theme_preset != defaults.theme_preset;
+    let changed = s.settings.theme != defaults.theme || s.settings.theme_preset != defaults.theme_preset || s.settings.zoom != defaults.zoom;
     let mut reset = false;
     section(
         ui,
@@ -513,6 +516,21 @@ fn appearance(s: &App, ui: &mut Ui<'_>, out: &mut Vec<Intent>) {
                 let items: Vec<(Theme, &str)> = Theme::ALL.iter().map(|t| (*t, t.label())).collect();
                 if kit::tabs(ui, "theme", "Color Mode", &mut value, &items) {
                     out.push(Intent::Theme(value));
+                }
+            });
+            kit::separator(ui);
+            let shown = zoom::shown(ui);
+            let detail = if s.settings.zoom > shown { "Enlarge the window to zoom in further." } else { "" };
+            setting(ui, "setting-zoom", "Zoom", detail, |ui| {
+                let modifier = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" };
+                if kit::icon_button_if(ui, "zoom-out", icons::MINUS, &format!("Zoom Out ({modifier}−)"), p.text_muted, zoom::can(s, ui, zoom::Change::Out)).clicked() {
+                    out.push(Intent::Zoom(zoom::Change::Out));
+                }
+                ui.row().w(44).justify_center().children(|ui| {
+                    ui.text(format_args!("{shown}%")).tabular_nums(true).text_color(p.text);
+                });
+                if kit::icon_button_if(ui, "zoom-in", icons::PLUS, &format!("Zoom In ({modifier}+)"), p.text_muted, zoom::can(s, ui, zoom::Change::In)).clicked() {
+                    out.push(Intent::Zoom(zoom::Change::In));
                 }
             });
         },

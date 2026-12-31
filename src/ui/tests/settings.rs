@@ -738,7 +738,7 @@ fn every_change_of_a_section_offers_its_reset_and_is_taken_back() {
             |s| s.finishing.gain = crate::finishing::Gain::Track,
             |s| s.finishing.cover_side = Some(800),
         ]),
-        ("appearance", "reset-appearance", &[|s| s.theme = Theme::Dark, |s| s.theme_preset = crate::preset::ThemePreset::Stone]),
+        ("appearance", "reset-appearance", &[|s| s.theme = Theme::Dark, |s| s.theme_preset = crate::preset::ThemePreset::Stone, |s| s.zoom = 90]),
         ("defaults", "reset-default-extensions", &[|s| _ = s.preferred.insert("tidal".into(), "nereus".into())]),
         ("helpers", "reset-helpers", &[|s| s.helpers.ffmpeg_dir = Some("C:/Tools".into()), |s| s.helpers.browser_executable = Some("C:/Tools/chrome.exe".into())]),
         ("queue", "reset-queue", &[
@@ -810,7 +810,7 @@ fn every_change_is_saved_at_once() {
     assert_saved(&mut harness, "the reset of Downloads");
 
     open(&mut harness, "appearance");
-    for key in ["theme/segment2", "theme-preset-stone", "reset-appearance"] {
+    for key in ["theme/segment2", "theme-preset-stone", "zoom-out", "reset-appearance"] {
         press(&mut harness, key);
     }
     open(&mut harness, "defaults");

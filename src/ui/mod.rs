@@ -13,6 +13,7 @@ mod settings;
 pub mod theme;
 mod now_playing;
 mod traffic_lights;
+pub mod zoom;
 
 use crate::app::{App, ConfirmAction, NotificationKind, Page, Step};
 use crate::compat::{self, DialogKind, Effect, FileDialogOptions, Tx};
@@ -40,6 +41,9 @@ cpui::actions! {
         Back = "back",
         Next = "next",
         Dismiss = "dismiss",
+        ZoomIn = "zoom-in",
+        ZoomOut = "zoom-out",
+        ZoomReset = "zoom-reset",
     }
 }
 
@@ -57,6 +61,13 @@ pub fn keymap() -> Keymap {
         .bind("alt-left", Command::Back)
         .bind("alt-right", Command::Next)
         .bind("escape", Command::Dismiss)
+        // Plus is Shift and = on some keyboards, and a key of its own on others and the number pad.
+        .bind("mod-=", Command::ZoomIn)
+        .bind("mod-shift-=", Command::ZoomIn)
+        .bind("mod-+", Command::ZoomIn)
+        .bind("mod-shift-+", Command::ZoomIn)
+        .bind("mod--", Command::ZoomOut)
+        .bind("mod-0", Command::ZoomReset)
 }
 
 struct Project {
@@ -101,6 +112,10 @@ pub struct Shell {
     epoch: Option<std::time::Instant>,
     /// The window's size, kept for the next launch; not in headless runs.
     window: Option<crate::window_state::Memory>,
+    /// The window's size without the zoom.
+    size: (f32, f32),
+    /// How far a pinch has gone since the last zoom step.
+    pinched: f32,
 }
 
 enum Pending {
@@ -170,12 +185,13 @@ fn frame(s: &mut App, ui: &mut Ui<'_>) {
             s.connect(waker);
         }
     }
+    let size = zoom::apply(s, ui);
     if !crate::headless() {
         let memory = s.shell.window.get_or_insert_with(|| {
             crate::window_state::Memory::new(crate::window_state::WindowState::load(&s.paths))
         });
         let now = std::time::Instant::now();
-        if let Some(wait) = memory.track(&s.paths, ui.window_size(), ui.window_maximized(), now) {
+        if let Some(wait) = memory.track(&s.paths, size, ui.window_maximized(), now) {
             ui.request_repaint_after(wait);
         }
     }
@@ -205,7 +221,7 @@ fn frame(s: &mut App, ui: &mut Ui<'_>) {
     files(s, ui);
     s.record_place();
 
-    ui.column().fill().bg(palette.frame).children(|ui| {
+    let (_, window) = ui.column().fill().bg(palette.frame).children_with_response(|ui| {
         top_bar(s, ui);
         if s.player_full && s.player.is_some() {
             ui.row().fill().px(theme::ISLAND_GAP).children(|ui| {
@@ -222,6 +238,7 @@ fn frame(s: &mut App, ui: &mut Ui<'_>) {
         }
         status_bar(s, ui, &mut tx);
     });
+    zoom::pinch(s, ui, &window);
     // An empty Verifier or Extensions page has its own place to drop files.
     if s.page == Page::FlacChecker {
         if s.flac_drop_over && !s.flac_checker.entries.is_empty() {
@@ -430,6 +447,11 @@ fn commands(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx) {
             s.step(step);
         }
     }
+    for (command, change) in [(Command::ZoomIn, zoom::Change::In), (Command::ZoomOut, zoom::Change::Out), (Command::ZoomReset, zoom::Change::Reset)] {
+        if ui.action(command) {
+            zoom::change(s, ui, change);
+        }
+    }
     if ui.action(Command::Dismiss) {
         dismiss(s);
     }
@@ -500,9 +522,10 @@ fn top_bar(s: &mut App, ui: &mut Ui<'_>) {
     let p = pal();
     let mac = cfg!(target_os = "macos");
     if mac {
-        traffic_lights::place(theme::TOP_BAR);
+        // The system's buttons keep their size; only the bar around them is zoomed.
+        traffic_lights::place(theme::TOP_BAR * ui.zoom());
     }
-    let inset = if mac { ui.title_bar_insets().left.max(72.0) } else { 0.0 };
+    let inset = if mac { ui.title_bar_insets().left.max(theme::TOP_BAR / 2.0 + 52.0 / ui.zoom()) } else { 0.0 };
     // Window buttons sit 12 px from the window's edge, as in Winc.
     let edge = theme::ISLAND_GAP + 6.0;
     let layout = if mac { chrome::Layout { left: Vec::new(), right: Vec::new() } } else { chrome::layout() };

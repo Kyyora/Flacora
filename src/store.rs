@@ -2,7 +2,7 @@
 //! Everything here blocks, so it only runs on background threads.
 
 use crate::extensions::{self, Manifest, StatusResponse};
-use crate::{protocol, runner::{self, JobEvent}};
+use crate::{protocol, runner::{self, JobEvent}, ui::zoom};
 use aes_gcm::{Aes256Gcm, KeyInit, Nonce, aead::AeadInPlace};
 use reqwest::{StatusCode, blocking::{Client, RequestBuilder, Response}, header};
 use std::{
@@ -182,6 +182,8 @@ pub struct Settings {
     pub job_timeout_seconds: u64,
     pub theme: Theme,
     pub theme_preset: ThemePreset,
+    /// The interface's zoom, in percent.
+    pub zoom: u16,
     /// Extension id to use per service key, when several are installed.
     pub preferred: BTreeMap<String, String>,
     /// Last choice per "<extension id>/<option key>".
@@ -201,7 +203,7 @@ impl Default for Settings {
             speed_limit: 0,
             volume: DEFAULT_VOLUME,
             resolver_failover: true, downloader_failover: false, destination_services: Vec::new(), force_destination: false, retry_limit: 3, job_timeout_seconds: 900, theme: Theme::System,
-            theme_preset: ThemePreset::default(), preferred: BTreeMap::new(), options: BTreeMap::new(),
+            theme_preset: ThemePreset::default(), zoom: zoom::DEFAULT, preferred: BTreeMap::new(), options: BTreeMap::new(),
         }
     }
 }
@@ -270,6 +272,7 @@ pub fn load_settings(paths: &Paths) -> Settings {
         volume: json["volume"].as_f64().map_or(DEFAULT_VOLUME, |volume| volume.clamp(0.0, 1.0) as f32),
         theme: Theme::ALL.into_iter().find(|t| json["theme"].as_str() == Some(t.key())).unwrap_or_default(),
         theme_preset: ThemePreset::ALL.into_iter().find(|t| json["theme_preset"].as_str() == Some(t.key())).unwrap_or_default(),
+        zoom: json["zoom"].as_u64().map_or(zoom::DEFAULT, |zoom| zoom.clamp(zoom::LEAST.into(), zoom::MOST.into()) as u16),
         preferred: map("preferred"),
         options: map("options"),
     }
@@ -302,6 +305,7 @@ pub fn save_settings(paths: &Paths, settings: &Settings) -> Result<(), String> {
             "job_timeout_seconds": settings.job_timeout_seconds,
             "theme": settings.theme.key(),
             "theme_preset": settings.theme_preset.key(),
+            "zoom": settings.zoom,
             "preferred": settings.preferred,
             "options": settings.options,
         });

@@ -8,6 +8,7 @@ mod library;
 mod settings;
 mod shell;
 mod support;
+mod zoom;
 
 use super::close_request;
 use crate::app::{App, ConfirmAction, Page};

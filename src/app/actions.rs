@@ -227,6 +227,7 @@ impl App {
     pub fn reset_appearance_settings(&mut self) {
         self.settings.theme = Theme::default();
         self.settings.theme_preset = ThemePreset::default();
+        self.settings.zoom = store::Settings::default().zoom;
         self.save_settings();
     }
 
@@ -337,6 +338,13 @@ impl App {
     pub fn set_theme(&mut self, theme: Theme) {
         self.settings.theme = theme;
         self.save_settings();
+    }
+
+    pub fn set_zoom(&mut self, percent: u16) {
+        if self.settings.zoom != percent {
+            self.settings.zoom = percent;
+            self.save_settings();
+        }
     }
 
     pub fn set_theme_preset(&mut self, preset: ThemePreset) {

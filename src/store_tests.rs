@@ -490,3 +490,15 @@ fn the_volume_is_kept_and_stays_in_range() {
     fs::write(paths.settings(), r#"{"volume":7}"#).unwrap();
     assert_eq!(load_settings(&paths).volume, 1.0);
 }
+
+#[test]
+fn the_zoom_is_kept_and_stays_in_range() {
+    let (_guard, paths) = temp_root("zoom");
+    assert_eq!(load_settings(&paths).zoom, 100);
+    save_settings(&paths, &Settings { zoom: 125, ..Settings::default() }).unwrap();
+    assert_eq!(load_settings(&paths).zoom, 125);
+    for (text, expected) in [(r#"{"zoom":0}"#, 50), (r#"{"zoom":99999999}"#, 300), (r#"{"zoom":"big"}"#, 100), (r#"{"theme":"dark"}"#, 100)] {
+        fs::write(paths.settings(), text).unwrap();
+        assert_eq!(load_settings(&paths).zoom, expected, "{text}");
+    }
+}
