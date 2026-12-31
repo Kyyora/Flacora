@@ -521,11 +521,12 @@ fn files(s: &mut App, ui: &mut Ui<'_>) {
 fn top_bar(s: &mut App, ui: &mut Ui<'_>) {
     let p = pal();
     let mac = cfg!(target_os = "macos");
+    // The system's buttons keep their size; only the bar around them is zoomed.
+    let bar = theme::TOP_BAR * ui.zoom();
     if mac {
-        // The system's buttons keep their size; only the bar around them is zoomed.
-        traffic_lights::place(theme::TOP_BAR * ui.zoom());
+        traffic_lights::place(bar);
     }
-    let inset = if mac { ui.title_bar_insets().left.max(theme::TOP_BAR / 2.0 + 52.0 / ui.zoom()) } else { 0.0 };
+    let inset = if mac { ui.title_bar_insets().left.max(traffic_lights::room(bar) / ui.zoom()) } else { 0.0 };
     // Window buttons sit 12 px from the window's edge, as in Winc.
     let edge = theme::ISLAND_GAP + 6.0;
     let layout = if mac { chrome::Layout { left: Vec::new(), right: Vec::new() } } else { chrome::layout() };

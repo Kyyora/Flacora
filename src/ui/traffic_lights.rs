@@ -1,11 +1,22 @@
 //! macOS: the traffic lights sit centred in the top bar, as far from the window's left edge as
-//! from the bar's top. AppKit puts them in a 28 pt title bar; the top bar is taller.
+//! from the bar's top, or a little further in a bar zoomed out to be low. AppKit puts them in a 28 pt title bar; the top bar is taller.
 //!
 //! AppKit moves them back after a resize or a style change, so the top bar places them on every
 //! frame (a no-op when they are in place). Full screen gives them back to AppKit, which shows them
 //! in its own title bar at the top of the screen: entering restores AppKit's positions, and
 //! leaving hides the title bar until the transition ends, since AppKit lays it out again during
 //! the transition. Other platforms do nothing.
+
+/// The least space left of the lights, in points: a low top bar would put them in the window's
+/// rounded corner.
+const LEAST_LEFT: f32 = 8.0;
+
+/// Room the traffic lights take from the window's left edge in a top bar `bar` points high, with
+/// the space after them, in points.
+pub fn room(bar: f32) -> f32 {
+    // Three 16 pt buttons, 20 to 23 pt apart, and the space after them.
+    (bar / 2.0 - 8.0).max(LEAST_LEFT) + 60.0
+}
 
 /// Places the traffic lights of the app's windows in a top bar `bar` points high.
 pub fn place(bar: f32) {
@@ -220,8 +231,9 @@ mod imp {
                 let spacing = native.map_or(20.0, |o| o[1].x - o[0].x);
                 let size = frame_of(close).size;
                 let top = ((bar - size.h) / 2.0).round();
+                let left = top.max(f64::from(super::LEAST_LEFT));
                 for (i, button) in [close, minimize, zoom].into_iter().enumerate() {
-                    let origin = CGPoint { x: top + i as f64 * spacing, y: top };
+                    let origin = CGPoint { x: left + i as f64 * spacing, y: top };
                     if frame_of(button).origin != origin {
                         let _: () = msg_send![button, setFrameOrigin: origin];
                     }
@@ -286,5 +298,17 @@ mod imp {
             }
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_lights_keep_clear_of_the_corner_in_a_low_bar() {
+        assert_eq!(room(40.0), 72.0, "the normal bar");
+        assert_eq!(room(60.0), 82.0);
+        assert_eq!(room(20.0), LEAST_LEFT + 60.0);
     }
 }
